@@ -11,14 +11,14 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 #Importy lokalne
-import Cplex as cplex_module
+import Cplex_optimal_solution as cplex_module
 import Tabusearch as tabu_module
-import Symulowane_wyzarzanie as sa_module
-from Parametry_ogl import GRID_SIZE, START, GOAL, NUM_WALLS
+import Simulated_Annealing as sa_module
+from Shared_params import GRID_SIZE, START, GOAL
 
-# Parametry i ustawienia eksperymentu
-CPLEX_RUNS = 1
-hueristic_runs = 10
+# Parameters and setups for running exprtiment
+CPLEX_RUNS = 1 #One run because it will find optimal solution
+hueristic_runs = 25 #for reasonable time and results range between 8 to 30 runs
 TABU_RUNS = hueristic_runs
 SA_RUNS = hueristic_runs
 SHOW_BEST_PLOTS = True
@@ -26,14 +26,14 @@ SHOW_BEST_PLOTS = True
 OUT_DIR = "results"
 os.makedirs(OUT_DIR, exist_ok=True)
 
-#Szybkie wyświetlenie i zamknięcie aby nie czekać
+#Quick show and close of figure - VSCode focused help
 def show_and_close_current_figure():
     if SHOW_BEST_PLOTS:
         plt.show(block=False)
         plt.pause(0.1)
     plt.close()
 
-#Funkcja przeprowadzająca przebieg programu cplex pod kątem porównania metod
+#Function running cplex to compare methods to optimal solution
 def run_cplex(n_runs=CPLEX_RUNS):
     results = []
     for i in range(1, n_runs + 1):
@@ -55,7 +55,7 @@ def run_cplex(n_runs=CPLEX_RUNS):
         })
     return results
 
-#Uruchomienie metahuerystyki Tabu Search
+#Running Tabu Search algorithm
 def run_tabu(n_runs=TABU_RUNS):
     results = []
     for i in range(1, n_runs + 1):
@@ -75,7 +75,7 @@ def run_tabu(n_runs=TABU_RUNS):
         })
     return results
 
-#Uruchomienie metahuerystyki symulowanego wyżarzania
+#Running SA algorithm
 def run_sa(n_runs=SA_RUNS):
     results = []
     for i in range(1, n_runs + 1):
@@ -95,7 +95,7 @@ def run_sa(n_runs=SA_RUNS):
         })
     return results
 
-
+#Saving results to folder results
 def save_results(results, filename=os.path.join(OUT_DIR, "results.csv")):
     rows = []
     for r in results:
@@ -105,15 +105,15 @@ def save_results(results, filename=os.path.join(OUT_DIR, "results.csv")):
         rows.append(row)
     df = pd.DataFrame(rows)
     df.to_csv(filename, index=False)
-    print(f"Zapisano CSV do {filename}")
+    print(f"Saved CSV - {filename}")
 
 def plot_score_distributions(results):
     df = pd.DataFrame([{"method": r["method"], "score": (r["score"] if r["score"] is not None else np.nan)} for r in results])
     plt.figure(figsize=(8, 6))
     df.boxplot(by="method", column=["score"])
     plt.suptitle("")
-    plt.title("Wyniki metod (długość najkrótszej ścieżki)")
-    plt.ylabel("Długość ścieżki")
+    plt.title("Results of methods")
+    plt.ylabel("Path length")
     plt.savefig(os.path.join(OUT_DIR, "score_boxplot.png"))
     plt.close()
 
@@ -121,8 +121,8 @@ def plot_score_distributions(results):
     for method, group in df.groupby("method"):
         plt.hist(group["score"].dropna(), alpha=0.4, bins=10, label=method)
     plt.legend()
-    plt.title("Histogramy wyników")
-    plt.xlabel("Długość ścieżki")
+    plt.title("Results histograms")
+    plt.xlabel("Path length")
     plt.savefig(os.path.join(OUT_DIR, "score_histograms.png"))
     plt.close()
 
@@ -137,13 +137,13 @@ def plot_mean_std(results):
     means = stats_df["mean"].values
     errs = stats_df["std"].values
     plt.bar(methods, means, yerr=errs, capsize=5)
-    plt.title("Średnia i odchylenie wyników")
-    plt.ylabel("Długość ścieżki")
+    plt.title("Mean and standard deviation")
+    plt.ylabel("path length")
     plt.savefig(os.path.join(OUT_DIR, "mean_std_scores.png"))
     plt.close()
 
 def plot_all_methods_runs_and_means(results):
-    method_order = ["CPLEX", "SA", "Tabu"]
+    method_order = ["CPLEX", "SA", "TabuSearch"]
     rows = [
         {
             "method": r["method"],
@@ -156,7 +156,7 @@ def plot_all_methods_runs_and_means(results):
     df = pd.DataFrame(rows).dropna(subset=["score"])
 
     if df.empty:
-        print("Brak danych do wykresu porownania 3 metod.")
+        print("Lacking data to make comparison")
         return
 
     means = df.groupby("method")["score"].mean().reindex(method_order).dropna()
@@ -174,19 +174,19 @@ def plot_all_methods_runs_and_means(results):
             method_df["score"],
             marker="o",
             linewidth=1.5,
-            label=f"{method} - przejscia",
+            label=f"{method} - Runs",
         )
         plt.axhline(
             mean_score,
             linestyle="--",
             linewidth=1.2,
             alpha=0.8,
-            label=f"{method} srednia = {mean_score:.2f}",
+            label=f"{method} mean = {mean_score:.2f}",
         )
 
-    plt.title("Porównanie metod - wszystkich wyniki i ich średnie")
-    plt.xlabel("Numer uruchomienia")
-    plt.ylabel("Długość najkrótszej ścieżki")
+    plt.title("Comparing methods - all results and their means")
+    plt.xlabel("Run nr")
+    plt.ylabel("Shortest path length")
     plt.legend()
     plt.grid(True, alpha=0.3)   
     plt.tight_layout()
@@ -195,9 +195,9 @@ def plot_all_methods_runs_and_means(results):
 
     plt.figure(figsize=(8, 5))
     bars = plt.bar(means.index, means.values)
-    plt.title("Średnia długość ścieżki dla 3 metod")
-    plt.xlabel("Metoda")
-    plt.ylabel("Średnia długość najkrótszej ścieżki")
+    plt.title("Average path length for 3 methods")
+    plt.xlabel("Method")
+    plt.ylabel("Mean of shortest paths")
     plt.grid(True, axis="y", alpha=0.3)
 
     for bar in bars:
@@ -217,7 +217,7 @@ def plot_all_methods_runs_and_means(results):
 
 def plot_convergence(results):
     # dla metod metahuerystycznych
-    for method in ["Tabu", "SA"]:
+    for method in ["TabuSearch", "SA"]:
         histories = [r.get("history", []) for r in results if r["method"] == method and r.get("history")]
         if not histories:
             continue
@@ -232,13 +232,13 @@ def plot_convergence(results):
 
         plt.figure(figsize=(8, 5))
         x = np.arange(len(mean))
-        plt.plot(x, mean, label=f"{method} średnia konwergencja", linewidth=2)
+        plt.plot(x, mean, label=f"{method} average covergence", linewidth=2)
         plt.fill_between(x, mean - std, mean + std, alpha=0.2)
-        plt.title(f"Wzrost wyniku dla - {method}")
-        plt.xlabel("Iteracja")
-        plt.ylabel("Wynik osiągnięty")
+        plt.title(f"Growth of score for {method}")
+        plt.xlabel("Iteration")
+        plt.ylabel("Score reached")
         plt.legend()
-        plt.savefig(os.path.join(OUT_DIR, f"konwergencja_{method}.png"))
+        plt.savefig(os.path.join(OUT_DIR, f"covergence_{method}.png"))
         plt.close()
 
 
@@ -287,7 +287,7 @@ def draw_solution_path_figure(blocked_walls, path, score, method, run):
 
     ax.plot(START[0], START[1], "go", markersize=12)
     ax.plot(GOAL[0], GOAL[1], "bo", markersize=14)
-    ax.set_title(f"{method} - najlepsza sciezka\nuruchomienie={run}, wynik={score}")
+    ax.set_title(f"{method} - best path \nrun ={run}, score={score}")
     ax.set_xticks(range(GRID_SIZE))
     ax.set_yticks(range(GRID_SIZE))
     ax.grid(True, alpha=0.3)
@@ -299,7 +299,7 @@ def plot_best_paths(results):
 
     for method, r in best_by_method.items():
         fname = os.path.join(OUT_DIR, f"best_path_{method}.png")
-        print(f"Zapis najlepszej ścieżki dla {method} przejścia {r['run']} to {fname}")
+        print(f"Save best path for {method} run {r['run']} to {fname}")
         draw_solution_path_figure(
             r.get("solution", set()),
             r.get("path"),
@@ -323,15 +323,15 @@ def plot_best_convergence_by_method(results):
             x = np.arange(1, len(history) + 1)
             plt.plot(x, history, linewidth=1.5, label=f"{method} best run")
             plt.scatter(x[-1], history[-1], s=70, marker="D", label=f"final = {history[-1]}")
-            plt.xlabel("Iteracja")
-            plt.ylabel("Najlepszy wynik do tej pory")
+            plt.xlabel("Iteration")
+            plt.ylabel("Best score reached")
         else:
             plt.scatter([1], [r["score"]], s=100, marker="D", label=f"wynik = {r['score']}")
             plt.xlim(0.5, 1.5)
-            plt.xlabel("Rozwiązanie")
-            plt.ylabel("Wynik")
+            plt.xlabel("Solution")
+            plt.ylabel("Score")
 
-        plt.title(f"{method} - konwergencja najlepszego przebiegu")
+        plt.title(f"{method} - Covergence of best run")
         plt.legend()
         plt.grid(True, alpha=0.3)
         plt.tight_layout()

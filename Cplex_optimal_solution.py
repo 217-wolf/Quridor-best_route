@@ -1,37 +1,20 @@
 import time
 import os
+# Required Cplex from official site of IBM company
 try:
     from docplex.mp.model import Model
 except ImportError:
     Model = None
 
-from Parametry_ogl import GRID_SIZE, NUM_WALLS, START, GOAL
-from Funkcje_wspolne import (
-    all_possible_walls as common_all_possible_walls,
-    draw_grid_common,
-    iter_neighbors as common_iter_neighbors,
-    reconstruct_path_via_bfs as common_reconstruct_path_via_bfs,
-)
+from Shared_params import GRID_SIZE, NUM_WALLS, START, GOAL
+from shared_functions import all_possible_walls ,draw_grid_common,iter_neighbors,shortest_path
 
-def all_possible_walls(n):
-    return common_all_possible_walls(n)
-
-def iter_neighbors(node, grid_size):
-    yield from common_iter_neighbors(node, grid_size)
-
+#Generating walls on the board - modifying graph
 ALL_WALLS = all_possible_walls(GRID_SIZE)
+
 wall_to_idx = {wall: i for i, wall in enumerate(ALL_WALLS)}
 
-
-def reconstruct_path_via_bfs(
-    blocked_walls,
-    grid_size=GRID_SIZE,
-    start=START,
-    goal=GOAL,
-):
-    return common_reconstruct_path_via_bfs(blocked_walls, grid_size, start, goal)
-
-
+# Solving maximum
 def solve_max_path_ilp(
     grid_size=GRID_SIZE,
     num_walls=NUM_WALLS,
@@ -44,8 +27,7 @@ def solve_max_path_ilp(
 ):
     if Model is None:
         raise RuntimeError(
-            "Brak pakietu docplex. Zainstaluj docplex oraz lokalny runtime IBM CPLEX"
-        )
+            "Lack of packet docplex. Install docplex and also local runtime IBM CPLEX")
 
     start = start if start is not None else (0, grid_size // 2)
     goal = goal if goal is not None else (grid_size - 1, grid_size // 2)
@@ -54,10 +36,10 @@ def solve_max_path_ilp(
     wall_to_idx_local = {wall: i for i, wall in enumerate(all_walls)}
     big_m = grid_size * grid_size
     
-    print("Tworzenie modelu CPLEX: "
-        f"grid={grid_size}x{grid_size}, sciany={num_walls}, start={start}, goal={goal}")
-    mdl = Model("MaxMinShortestPath_Interdiction_CPLEX")
-    # mdl.parameters.threads = os.cpu_count() - 1 # na prawie wszystkich rdzeniach
+    print("Creating model CPLEX: "
+        f"grid = {grid_size}x{grid_size}, number of walls = {num_walls}, start = {start}, goal = {goal}")
+    mdl = Model("Max_Min - ShortestPath_Interdiction_CPLEX")
+    # mdl.parameters.threads = os.cpu_count()
 
     wall_vars = {
         wall: mdl.binary_var(name=f"wall_{wall_to_idx_local[wall]}")
@@ -66,7 +48,7 @@ def solve_max_path_ilp(
         (x, y): mdl.continuous_var(lb=0, ub=big_m, name=f"dist_{x}_{y}")
         for x in range(grid_size)
         for y in range(grid_size)}
-
+    # Flow to force feasible solutions
     flow = {}
     for wall in all_walls:
         u, v = wall
@@ -88,7 +70,7 @@ def solve_max_path_ilp(
                 mdl.add_constraint(net_flow == -1)
             else:
                 mdl.add_constraint(net_flow == 0)
-
+#cutting off nodes of graph
     for wall in all_walls:
         u, v = wall
         mdl.add_constraint(flow[(u, v)] <= 1 - wall_vars[wall])
@@ -99,10 +81,10 @@ def solve_max_path_ilp(
         u, v = wall
         mdl.add_constraint(distance[v] - distance[u] <= 1 + big_m * wall_vars[wall])
         mdl.add_constraint(distance[u] - distance[v] <= 1 + big_m * wall_vars[wall])
-
+#maximazing the path
     mdl.maximize(distance[goal])
 
-    mdl.parameters.mip.tolerances.mipgap = mip_gap
+    #mdl.parameters.mip.tolerances.mipgap = mip_gap
     mdl.parameters.mip.strategy.probe = 3
     mdl.parameters.emphasis.mip = 3
     if time_limit is not None:
@@ -131,7 +113,7 @@ def solve_max_path_ilp(
         for wall in all_walls
         if solution.get_value(wall_vars[wall]) > 0.5
     }
-    path_length, path = reconstruct_path_via_bfs(blocked_walls, grid_size, start, goal)
+    path_length, path = shortest_path(blocked_walls, grid_size, start, goal)
     model_score = solution.get_value(distance[goal])
     is_consistent = abs(model_score - path_length) <= 1e-5
 
@@ -144,27 +126,6 @@ def solve_max_path_ilp(
         return None, None, None
 
     return blocked_walls, path, path_length
-
-
-def draw_grid(
-    blocked_walls,
-    path,
-    score,
-    grid_size=GRID_SIZE,
-    start=START,
-    goal=GOAL,
-):
-    draw_grid_common(
-        blocked_walls,
-        path,
-        score=score,
-        grid_size=grid_size,
-        start=start,
-        goal=goal,
-        title="Cplex max-min shortest path",
-        point_size=7,
-        wall_width=6,
-    )
 
 
 def run_experiment(
@@ -191,18 +152,20 @@ def run_experiment(
             require_optimal=True,
         )
     except RuntimeError as exc:
-        print(f"Nie mozna uruchomic Cplex: {exc}")
+        print(f"Unable to run Cplex: {exc}")
         return False
 
     if blocked_walls is None:
         return False
 
-    print("\nWyniki")
-    print(f"Optymalna dlugosc najkrotszej sciezki: {score}")
+    print("\nResults")
+    print(f"Optimal length of shortest: {score}")
     print(f"Liczba wygenerowanych scian: {len(blocked_walls)} / {num_walls}")
-    print(f"Dlugosc zwroconej sciezki: {len(path)} pol")
-
+    print(f"Path length returned: {len(path)} nodes")
+#result visualisation
     if draw:
-        draw_grid(blocked_walls, path, score, grid_size, start, goal)
+        draw_grid_common(blocked_walls, path, score, grid_size, start, goal)
 
     return True
+if __name__ == "__main__":
+    run_experiment(grid_size=5, num_walls=10) #recommended to not go beyond grid_size = 9 (8GB RAM case)

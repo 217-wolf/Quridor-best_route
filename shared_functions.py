@@ -1,9 +1,9 @@
 from collections import deque
 import random
 import matplotlib.pyplot as plt
-from Parametry_ogl import GRID_SIZE, NUM_WALLS, START, GOAL
+from Shared_params import GRID_SIZE, NUM_WALLS, START, GOAL
 
-
+# Function for generating walls on board
 def all_possible_walls(grid_size=GRID_SIZE):
     walls = []
     for x in range(grid_size):
@@ -14,13 +14,18 @@ def all_possible_walls(grid_size=GRID_SIZE):
                 walls.append(tuple(sorted(((x, y), (x, y + 1)))))
     return walls
 
+#Neihbors of Node - only nodes that are part of the board
 def iter_neighbors(node, grid_size=GRID_SIZE):
     x, y = node
     for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
         if 0 <= nx < grid_size and 0 <= ny < grid_size:
             yield (nx, ny)
 
+#Function for finidng shortest path from start to goal point
 def shortest_path(blocked_walls,grid_size=GRID_SIZE,start=START,goal=GOAL,):
+    """Function measuring shortest path by BFS
+    Input: Walls configuration, Board Size, start and end point
+    Output: Length of shortest path connecting start and end point, path that is the shortest"""
     queue = deque([start])
     parent = {start: None}
 
@@ -103,7 +108,7 @@ def draw_grid_common(blocked_walls,path,
     ax.plot(goal[0], goal[1], "bo", markersize=14, color="Blue")
 
     if score is not None:
-        title = f"{title}\nNajkrotsza sciezka: {score} krokow"
+        title = f"{title}\nShortest path: {score} steps"
     ax.set_title(title)
     ax.set_xticks(range(grid_size))
     ax.set_yticks(range(grid_size))
